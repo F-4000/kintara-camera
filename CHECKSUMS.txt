@@ -1,0 +1,22 @@
+# CHECKSUMS — KinCam Cinematic Camera
+#
+# SHA-256 of each released file as stored in git / served from the raw URL (LF line endings;
+# .gitattributes pins LF so a clean checkout reproduces these exactly).
+#
+# Verify a file you downloaded matches what was published here:
+#   macOS / Linux:         shasum -a 256 <file>
+#   Windows (PowerShell):  (Get-FileHash <file> -Algorithm SHA256).Hash.ToLower()
+# If a hash does NOT match, do not run the file — report it (see SECURITY.md).
+#
+# Maintainer, on every release: bump the version, run `node Extension/build-content.js`,
+# then regenerate these:  git add --renormalize . && git show :<file> | sha256sum
+
+## v1.1.1  (2026-06-16)
+
+# Userscript — Tampermonkey / Violentmonkey install target
+e3988462d47c712b4be85a0044ca9fa147c8e5fd073f456352910b793cc79b39  kintara-camera.user.js
+
+# Chrome extension (load unpacked) — the Extension/ folder
+78a3ff220a184ee4d9df0d37d3fc1ee8dac703e6cbddd03f5538eb11559404b1  Extension/manifest.json
+8a4d3571b51e735f7a0c8e596a9cbdfa45840e6135ee1993aff87d0d78788f8e  Extension/rules.json
+1ec84c2d4dd962b45bbe7b44bc1dc0549c5c87ed6386de2b5a8ec7cd0365bec2  Extension/content.js
