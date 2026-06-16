@@ -1,5 +1,33 @@
-KinCam release checksums (SHA-256)
-Verify a download with:  Get-FileHash <file> -Algorithm SHA256
+# CHECKSUMS — KinCam Cinematic Camera  (v1.2.1)
+#
+# SHA-256 of each released file as stored in git / served from the raw URL. Text files use LF line
+# endings (.gitattributes pins LF), so a clean checkout — and the files extracted from kincam.zip —
+# reproduce these exactly.
+#
+# Verify a file:
+#   macOS / Linux:         shasum -a 256 <file>          (or: sha256sum <file>)
+#   Windows (PowerShell):  (Get-FileHash <file> -Algorithm SHA256).Hash.ToLower()
+# Compare to the value below. If it does NOT match, do not run it — report it (see SECURITY.md).
+#
+# The extension's unpacked source lives in Extension/; kincam.zip is the committed, ready-to-load bundle built
+# from it (rebuild: node Extension/build-content.js, then zip the Extension/ files). The per-file hashes below
+# verify either the unpacked source or the extracted download.
 
-kincam.zip               50b5e7b1e0a838e711a414f196a9630aa7516ef35c003dbf3e4fed081b8670f0
-kintara-camera.user.js   4759777db58ef409504142d05888a4c280f4d3acf79eb43a78c1c9bdb9465ea2
+## v1.2.1  (2026-06-17)
+
+# Userscript — Tampermonkey / Violentmonkey install target
+b7982879e3ac68a8ae8438be1bd78294cb65b936f88a367e925ea97166365f44  kintara-camera.user.js
+
+# Chrome extension — the downloadable bundle
+9d1c6e6111f00673278df0c9127d59737126414392e9d2ed6a0d7e899a674ec4  kincam.zip
+
+# Chrome extension — the files inside kincam.zip (verify after extracting)
+5d4fa0459ccf872f469cd9555700fb0af121b1fd4cd5e55dbe0bc03e8f00a7fb  manifest.json
+ef3affc5c57e43826eec641813c394c049d09e7b22ec29fbe9168645e20a6845  content.js
+b713e5c3d72da1ac957c9d3e3d87e53c35c418c0b289084eba3054d062d15642  popup.html
+ec3416c56114b3239972a66c74e3b2eb0494ce4fff164c4b0abbc93fe9af8282  popup.js
+8a4d3571b51e735f7a0c8e596a9cbdfa45840e6135ee1993aff87d0d78788f8e  rules.json
+b8b3c9e3c5c243af814c8730812f3547b182858c0714457deace13a43e216f24  icon16.png
+a813328ab3194ea2ff302c7ccc35fc1ee042f0cdea6968fd55766473d1f3cb8a  icon32.png
+77995ac9515bf03bd4aa4f78176b05b2cd038c7b7d16a71682cc3ff68ef005da  icon48.png
+258fbe91c3a2e196f49197975202af86a87d943fc7e752d5d565bcdd7e73d668  icon128.png

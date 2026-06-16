@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KinCam Cinematic Camera
 // @namespace    gg.kincam.camera
-// @version      1.1.1
+// @version      1.2.1
 // @description  First-person, free-cam photos, over-the-shoulder, and cinematic HYPE reels for Kintara, with an in-game control panel.
 // @author       KinCam
 // @match        https://kintara.gg/play*
@@ -27,8 +27,16 @@
     });
   }
 
+  // Replace-all that RECORDS (instead of silently ignoring) a transform that matched nothing,
+  // so a changed game bundle surfaces a console warning rather than a quietly half-patched engine.
+  function kxSoftReplaceAll(src, find, repl, label, misses) {
+    if (src.indexOf(find) === -1) { misses.push(label); return src; }
+    return src.replaceAll(find, repl);
+  }
+
   function patchGameSource(source) {
     let out = source;
+    var softMisses = [];
   
     const camOffNeedle = 'const CAM_OFF   = new THREE.Vector3(20, 20, 20);';
     const camOffPatch = String.raw`const CAM_OFF   = new THREE.Vector3(20, 20, 20);
@@ -766,9 +774,10 @@
     }
     out = out.replace(zoomNeedle, zoomPatch);
   
-    out = out.replaceAll(
+    out = kxSoftReplaceAll(out,
       'kintaraCameraZoom = Math.min(KINTARA_ZOOM_MAX, kintaraCameraZoom * 1.06);',
-      "kintaraCameraZoom = Math.min((kintaraCameraMode === 'custom' ? 10.0 : KINTARA_ZOOM_MAX), kintaraCameraZoom * 1.06);"
+      "kintaraCameraZoom = Math.min((kintaraCameraMode === 'custom' ? 10.0 : KINTARA_ZOOM_MAX), kintaraCameraZoom * 1.06);",
+      'zoom-cap', softMisses
     );
   
     const renderNeedle = 'renderer.render(getActiveScene(), camera);';
@@ -794,12 +803,14 @@
       "function kintaraHandleMainWorldClick(e) {\n  if (typeof tryHandleKintaraFirstPersonFishing === 'function' && tryHandleKintaraFirstPersonFishing(e)) return;\n  if (spectatorMode) {"
     );
   
-    out = out
-      .replaceAll('raycaster.setFromCamera(getNDC(e), camera);', 'raycaster.setFromCamera(getNDC(e), getKintaraInteractionCamera());')
-      .replaceAll('raycaster.setFromCamera(getMainViewNDC(e), camera);', 'raycaster.setFromCamera(getMainViewNDC(e), getKintaraInteractionCamera());')
-      .replaceAll('raycaster.setFromCamera(ndc, camera);', 'raycaster.setFromCamera(ndc, getKintaraInteractionCamera());');
-    out = out.replaceAll('.project(camera)', '.project(getKintaraInteractionCamera())');
-  
+    out = kxSoftReplaceAll(out, 'raycaster.setFromCamera(getNDC(e), camera);', 'raycaster.setFromCamera(getNDC(e), getKintaraInteractionCamera());', 'pick-getNDC', softMisses);
+    out = kxSoftReplaceAll(out, 'raycaster.setFromCamera(getMainViewNDC(e), camera);', 'raycaster.setFromCamera(getMainViewNDC(e), getKintaraInteractionCamera());', 'pick-mainViewNDC', softMisses);
+    out = kxSoftReplaceAll(out, 'raycaster.setFromCamera(ndc, camera);', 'raycaster.setFromCamera(ndc, getKintaraInteractionCamera());', 'pick-ndc', softMisses);
+    out = kxSoftReplaceAll(out, '.project(camera)', '.project(getKintaraInteractionCamera())', 'project-camera', softMisses);
+
+    if (softMisses.length) {
+      console.warn('[KinCam] some optional game transforms did not match (' + softMisses.join(', ') + '); the game bundle may have changed. The core camera still loads, but clicks/zoom in some modes may be off until KinCam is updated.');
+    }
     return out;
   }
 
@@ -853,6 +864,8 @@
       node.type = 'kx/blocked';        // neutralize so the original never executes
       node.removeAttribute('src');
       loadPatched(realUrl);
+      // we've claimed the game script — stop observing so we don't scan every DOM mutation for the page's lifetime
+      if (mo) { try { mo.disconnect(); } catch (e) {} }
     }
   }
 
@@ -867,7 +880,7 @@
     var tries = 0;
     var iv = setInterval(function () {
       if (typeof window.__kintaraCameraMode === 'function') { clearInterval(iv); mountPanel(); }
-      else if (++tries > 600) clearInterval(iv);
+      else if (++tries > 600) { clearInterval(iv); console.warn('[KinCam] camera engine did not initialize within 60s; the control panel will not appear. Try refreshing the page.'); }
     }, 100);
   }
 
@@ -1199,9 +1212,11 @@
       function hidePanel(h) { root.classList.toggle('kx-hidden', h); tab.classList.toggle('show', h); }
       // Toolbar-icon (extension popup) on/off hooks: fully hide BOTH the panel and its tab, and
       // remember the choice so it stays that way across reloads until shown again.
-      window.__kxPanelShow = function () { try { localStorage.removeItem('kxHidden'); } catch (e) {} root.style.display = ''; tab.style.display = ''; root.classList.remove('kx-hidden'); };
+      window.__kxPanelShow = function () { try { localStorage.removeItem('kxHidden'); } catch (e) {} root.style.display = ''; tab.style.display = ''; hidePanel(false); };
       window.__kxPanelHide = function () { try { localStorage.setItem('kxHidden', '1'); } catch (e) {} root.style.display = 'none'; tab.style.display = 'none'; };
-      window.__kxPanelVisible = function () { return root.style.display !== 'none'; };
+      // "visible" = the full panel is actually on screen: not fully hidden (display) AND not minimized to the tab (.kx-hidden),
+      // so the toolbar popup label stays in sync with the in-game Hide button / H key / slide-tab.
+      window.__kxPanelVisible = function () { return root.style.display !== 'none' && !root.classList.contains('kx-hidden'); };
       try { if (localStorage.getItem('kxHidden') === '1') { root.style.display = 'none'; tab.style.display = 'none'; } } catch (e) {}
       btnHide.addEventListener('click', function () { hidePanel(true); });
       // (The old X "shut down" button was removed — use the KinCam toolbar icon to show/hide.)
@@ -1247,17 +1262,17 @@
       }
     
       /* ---- clip recorder ----------------------------------------------------- */
-      var rec = null, recChunks = [], recStart = 0, recTick = null;
+      var rec = null, recChunks = [], recStart = 0, recTick = null, recStream = null;
       function recActive() { return rec && rec.state !== 'inactive'; }
       function startRec(silent) {
         if (recActive()) return true;
         var c = gameCanvas(); if (!c) { toast('No game canvas found'); return false; }
         var stream; try { stream = c.captureStream(60); } catch (e) { toast('Recording not supported'); return false; }
         var mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].filter(function (m) { return window.MediaRecorder && MediaRecorder.isTypeSupported(m); })[0] || 'video/webm';
-        try { rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12000000 }); } catch (e) { toast('Recorder unavailable'); return false; }
+        try { rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12000000 }); } catch (e) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_) {} toast('Recorder unavailable'); return false; }
         recChunks = []; rec.ondataavailable = function (e) { if (e.data && e.data.size) recChunks.push(e.data); };
-        rec.onstop = function () { var b = new Blob(recChunks, { type: 'video/webm' }); download(b, 'kintara-clip-' + stamp() + '.webm'); if (!silent) toast('Clip saved ✓'); };
-        rec.start(120); recStart = Date.now();
+        rec.onstop = function () { var b = new Blob(recChunks, { type: 'video/webm' }); download(b, 'kintara-clip-' + stamp() + '.webm'); if (!silent) toast('Clip saved ✓'); try { if (recStream) recStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} recStream = null; };
+        recStream = stream; rec.start(120); recStart = Date.now();
         recBadge.classList.add('show');
         var rb = Q('#kx-rec-btn'); if (rb) { rb.classList.add('kx-rec-on'); rb.innerHTML = '&#9209;&#65039; Stop'; }
         clearInterval(recTick);
@@ -1266,6 +1281,7 @@
       }
       function stopRec() {
         if (recActive()) { try { rec.stop(); } catch (e) {} }
+        else { try { if (recStream) { recStream.getTracks().forEach(function (t) { t.stop(); }); recStream = null; } } catch (e) {} }
         clearInterval(recTick); recBadge.classList.remove('show');
         var rb = Q('#kx-rec-btn'); if (rb) { rb.classList.remove('kx-rec-on'); rb.innerHTML = '&#9210; Record clip'; }
       }
@@ -1295,7 +1311,7 @@
       var LSKEY = 'kintaraFramings';
       function loadFramings() { try { return JSON.parse(localStorage.getItem(LSKEY) || '{}'); } catch (e) { return {}; } }
       function saveFramings(o) { try { localStorage.setItem(LSKEY, JSON.stringify(o)); } catch (e) {} }
-      function escapeHtml(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+      function escapeHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
       function currentState() { return { view: activeView, style: activeStyle, fp: Object.assign({}, fp), fc: Object.assign({}, fc), ap: Object.assign({}, ap), cross: cross.classList.contains('on') }; }
       function setSlider(id, val, dp) { var i = Q('#kx_' + id), v = Q('#kxv_' + id); if (i) i.value = val; if (v) v.textContent = fmt(val, dp == null ? 2 : dp); }
       function applyState(s) {
